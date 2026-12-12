@@ -37,6 +37,45 @@ Do not include real share names, descriptions, UUIDs, hostnames, credentials,
 or unredacted DSM output in source code, fixtures, documentation, or logs.
 Synthetic fixtures must use invented data.
 
+## Phase 1 outcome (decision)
+
+Container probes on the target NAS (DSM 7.4, amd64) produced these anonymized
+findings:
+
+- **A rejected.** Mounting only `synowebapi` into a glibc container fails
+  because DSM-specific libraries such as `libwebapi-DSM5.so` are missing.
+  Making it work would need many host libraries plus DSM's administrative
+  runner, which is a broader boundary than B.
+- **Upstream btrfs-progs is unusable.** btrfs-progs 6.11 in a container with
+  `CAP_SYS_ADMIN` reports "quotas not enabled" for every share. DSM uses
+  its own quota implementation, and DSM exposes no qgroup directories in
+  sysfs.
+- **B is selected, using DSM's own binary.** Host `/sbin/btrfs` (DSM's
+  btrfs-progs v4.0) depends only on `libuuid.so.1`, `libblkid.so.1`,
+  `libz.so.1`, `liblzo2.so.2`, and glibc. It is bind-mounted read-only into a
+  Debian slim image that provides those libraries. Host runs of the same
+  binary matched the DSM GUI.
+- **Discovery.** Shares are top-level Btrfs subvolume roots (inode 256 on
+  a Btrfs filesystem) whose names do not start with `@` or `#`. On the
+  target this found exactly the shares the GUI lists on both volumes, out of
+  hundreds of mostly `@`-prefixed subvolumes. This check needs `stat` and
+  `statfs` only, with no extra capabilities. It relies on DSM's layout, which
+  is documented as a limitation.
+- **The `volume` label** is the DSM volume path (for example `/volume1`).
+  Volumes are mounted at the same path inside the container.
+- **A volume discovery failure** sets `collection_success` to 0 and skips
+  that volume; other volumes are still exported.
+- **Configuration.** `DSM_TIMEOUT_SECONDS` is named
+  `COLLECTION_TIMEOUT_SECONDS`. `QUOTA_VOLUMES` (required) and
+  `BTRFS_BINARY` (default `/usr/local/sbin/btrfs`) are added.
+- **Still to verify on the NAS before release:**
+  - whether `CAP_SYS_ADMIN` is actually required;
+  - that DSM's binary runs against Debian's libraries in the container;
+  - that it prints nothing on stderr for healthy shares (any stderr output
+    is treated as a failure).
+
+Sections A–C below are kept as the evaluation record.
+
 ## Phase 1: choose a local source before implementation
 
 Prefer a local solution, even if it needs additional container permissions,
@@ -225,9 +264,9 @@ are not part of this implementation.
    samples are float64, so document their precision limitations.
 4. Configure the listen address, port, log level, collection timeout, and
    required volume mappings through environment variables. Use `LISTEN_ADDR`
-   (default `0.0.0.0`), `LISTEN_PORT` (`9109`), `LOG_LEVEL` (`INFO`), and
-   `DSM_TIMEOUT_SECONDS` (`10`). Add mount mappings only if the selected
-   backend needs them. Validate configuration at startup; report invalid
+   (default `0.0.0.0`), `LISTEN_PORT` (`9109`), `LOG_LEVEL` (`INFO`),
+   `COLLECTION_TIMEOUT_SECONDS` (`10`), `QUOTA_VOLUMES` (required), and
+   `BTRFS_BINARY` (`/usr/local/sbin/btrfs`). Validate configuration at startup; report invalid
    or missing required values.
 5. Bound simultaneous scrapes and process execution. The collection deadline
    includes waiting for a concurrency slot, discovery, all per-share work,
