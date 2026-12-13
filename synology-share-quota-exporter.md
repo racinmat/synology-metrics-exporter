@@ -68,10 +68,13 @@ findings:
 - **Configuration.** `DSM_TIMEOUT_SECONDS` is named
   `COLLECTION_TIMEOUT_SECONDS`. `QUOTA_VOLUMES` (required) and
   `BTRFS_BINARY` (default `/usr/local/sbin/btrfs`) are added.
+- **Verified in the container:** DSM's binary runs against Debian's
+  libraries, and discovery finds all shares on both volumes. Without
+  `CAP_SYS_ADMIN` every qgroup query fails with "operation not permitted",
+  so the capability is required.
 - **Still to verify on the NAS before release:**
-  - whether `CAP_SYS_ADMIN` is actually required;
-  - that DSM's binary runs against Debian's libraries in the container;
-  - that it prints nothing on stderr for healthy shares (any stderr output
+  - that values match the DSM GUI with `CAP_SYS_ADMIN` granted;
+  - that DSM's binary prints nothing on stderr for healthy shares (any stderr output
     is treated as a failure).
 
 Sections A–C below are kept as the evaluation record.

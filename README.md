@@ -93,8 +93,7 @@ services:
     read_only: true
     user: "0:0"
     cap_drop: [ALL]
-    # Reading qgroups uses a privileged Btrfs ioctl. Try without this first;
-    # keep it only if quota reads fail with "operation not permitted".
+    # Required: without it DSM's qgroup ioctl fails with "operation not permitted".
     cap_add: [SYS_ADMIN]
     security_opt: [no-new-privileges:true]
     networks: [vmagent-net]
